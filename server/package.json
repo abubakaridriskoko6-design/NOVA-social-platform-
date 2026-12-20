@@ -12,6 +12,7 @@
     "test": "NODE_ENV=test npm --prefix .. test -- --config vite.config.ts",
     "provision:local": "NODE_ENV=development tsx src/scripts/provision-local.ts",
     "provision:production": "NODE_ENV=production tsx src/scripts/provision-local.ts",
+    "media:migrate:b2": "tsx src/scripts/migrate-media-to-b2.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev --name init",

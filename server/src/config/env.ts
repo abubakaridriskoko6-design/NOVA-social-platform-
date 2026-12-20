@@ -68,6 +68,13 @@ export const envSchema = z.object({
           : value,
     z.boolean(),
   ).default(false),
+  MEDIA_STORAGE_B2_BUCKET: optionalEgressString,
+  MEDIA_STORAGE_B2_ENDPOINT: z.preprocess(
+    (value) => value === '' ? undefined : value,
+    z.string().url().optional(),
+  ),
+  MEDIA_STORAGE_B2_KEY_ID: optionalEgressString,
+  MEDIA_STORAGE_B2_APPLICATION_KEY: optionalEgressString,
 }).superRefine((data, ctx) => {
   const hasProductionSecret = Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32);
   const hasProductionDatabaseUrl = Boolean(process.env.DATABASE_URL);
@@ -146,6 +153,60 @@ export const envSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ['LIVEKIT_EGRESS_S3_ENDPOINT'],
       message: 'LIVEKIT_EGRESS_S3_ENDPOINT must use http:// or https://.',
+    });
+  }
+  if (data.MEDIA_STORAGE_B2_ENDPOINT && !['https:', 'http:'].includes(new URL(data.MEDIA_STORAGE_B2_ENDPOINT).protocol)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['MEDIA_STORAGE_B2_ENDPOINT'],
+      message: 'MEDIA_STORAGE_B2_ENDPOINT must use http:// or https://.',
+    });
+  }
+  const b2Values = [
+    data.MEDIA_STORAGE_B2_BUCKET,
+    data.MEDIA_STORAGE_B2_ENDPOINT,
+    data.MEDIA_STORAGE_B2_KEY_ID,
+    data.MEDIA_STORAGE_B2_APPLICATION_KEY,
+  ];
+  if (b2Values.some(Boolean) && !b2Values.every(Boolean)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['MEDIA_STORAGE_B2_BUCKET'],
+      message: 'MEDIA_STORAGE_B2_BUCKET, MEDIA_STORAGE_B2_ENDPOINT, MEDIA_STORAGE_B2_KEY_ID, and MEDIA_STORAGE_B2_APPLICATION_KEY must be configured together.',
+    });
+  }
+  for (const [field, value] of [
+    ['MEDIA_STORAGE_B2_BUCKET', data.MEDIA_STORAGE_B2_BUCKET],
+    ['MEDIA_STORAGE_B2_KEY_ID', data.MEDIA_STORAGE_B2_KEY_ID],
+    ['MEDIA_STORAGE_B2_APPLICATION_KEY', data.MEDIA_STORAGE_B2_APPLICATION_KEY],
+  ] as const) {
+    if (value && (value.trim() !== value || /[\r\n]/.test(value))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} must be non-empty and contain no surrounding whitespace or line breaks.`,
+      });
+    }
+  }
+  if (data.MEDIA_STORAGE_B2_ENDPOINT) {
+    try {
+      const endpoint = new URL(data.MEDIA_STORAGE_B2_ENDPOINT);
+      if (!endpoint.host || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+        throw new Error('Invalid B2 endpoint');
+      }
+    } catch {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MEDIA_STORAGE_B2_ENDPOINT'],
+        message: 'MEDIA_STORAGE_B2_ENDPOINT must be a valid endpoint URL without embedded credentials, query parameters, or fragments.',
+      });
+    }
+  }
+  if (data.NODE_ENV === 'production' && data.MEDIA_STORAGE_B2_ENDPOINT && new URL(data.MEDIA_STORAGE_B2_ENDPOINT).protocol !== 'https:') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['MEDIA_STORAGE_B2_ENDPOINT'],
+      message: 'MEDIA_STORAGE_B2_ENDPOINT must use HTTPS in production.',
     });
   }
   if (data.LIVEKIT_EGRESS_WEBHOOK_URL) {
